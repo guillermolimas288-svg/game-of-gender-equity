@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Escape room: igualdad de género en la ingeniería</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#12355b;color:#eef4ff;font:16px/1.5 "Trebuchet MS",Verdana,sans-serif}
+main{max-width:760px;margin:auto;padding:12px}
+h1{font-size:1.5rem;margin:.3em 0}h2{font-size:1.2rem;margin:0 0 .5em}
+canvas{width:100%;border:3px solid #eef4ff;border-radius:6px;touch-action:manipulation}
+#hud{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-weight:bold}
+button,input{font:inherit;border-radius:6px;border:2px solid #ffd23f;padding:9px 12px}
+button{background:#ffd23f;color:#12213a;cursor:pointer;margin:4px 2px}
+button.op{display:block;width:100%;text-align:left;background:#fff}
+button:disabled{opacity:.55}button:focus-visible{outline:3px solid #ff6b8b}
+#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;padding:12px}
+#box{background:#fff;color:#12213a;border-radius:10px;padding:18px;max-width:560px;width:100%;max-height:92vh;overflow:auto}
+a{color:#0b57a4;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<h1>🔐 Escapa de la Facultad</h1>
+<div id="hud"><span id="sala"></span><span id="tiempo"></span><span id="codigo"></span></div>
+<canvas id="c" width="720" height="360" aria-label="Habitación del juego"></canvas>
+<div id="objetos"></div>
+<p id="msg" aria-live="polite"></p>
+<button id="sonido">🔊 Sonido</button><button id="refs">📚 Referencias</button>
+</main>
+<div id="modal" role="dialog" aria-modal="true"><div id="box"></div></div>
+<script>
+const $=id=>document.getElementById(id);
+// [emoji, objeto, pregunta, correcta, incorrecta, incorrecta, explicación]
+const salas=[
+{nombre:"Sala 1: Conceptos básicos",color:"#2f6f8f",q:[
+["📜","Cartel","¿Por qué hablar de género en la ingeniería?","Para identificar desigualdades y garantizar derechos e inclusión","Para dar ventajas permanentes a un solo grupo","Porque sustituye a la formación técnica","La igualdad y la no discriminación son derechos humanos que también aplican en aulas, laboratorios y obras."],
+["🪞","Espejo","La identidad de género se refiere a…","La vivencia interna e individual del género","La atracción afectiva o sexual hacia otras personas","La forma de vestir y los gestos que se muestran","La atracción es la orientación sexual; la manifestación externa es la expresión de género."],
+["🗄️","Archivero","¿Qué describe el sistema sexo-género?","Cómo una sociedad convierte diferencias sexuales en roles y jerarquías","Una ley biológica que fija las capacidades de cada persona","Un registro escolar para clasificar al estudiantado","El concepto, planteado por Gayle Rubin (1975), muestra que esa jerarquía es social y puede cambiar."],
+["🧰","Caja de herramientas","¿Cuál es un estereotipo de género en un equipo de proyecto?","Suponer que ella tomará notas y él hará los cálculos","Repartir tareas según el interés de cada integrante","Rotar la coordinación del equipo cada semana","Un estereotipo atribuye capacidades o tareas solo por el género."],
+["🏠","Maqueta","La división sexual del trabajo asigna tradicionalmente…","Lo público y remunerado a hombres; los cuidados no pagados a mujeres","El mismo tiempo de cuidados y empleo a todas las personas","Las tareas según el título profesional de cada quien","Esto genera dobles jornadas y limita el desarrollo profesional de muchas mujeres."]]},
+{nombre:"Sala 2: Masculinidades",color:"#5b4b8a",q:[
+["👑","Trono","El patriarcado es…","Un sistema social que privilegia lo masculino y a los hombres en el poder","Cualquier familia en la que vive un padre","Un rasgo de personalidad propio de todos los hombres","Es una estructura social, no una característica individual ni biológica."],
+["📦","Caja","La «caja de la masculinidad» representa…","Mandatos como no mostrar emociones, dominar y no pedir ayuda","La libertad de cada hombre para expresarse como quiera","Un programa de becas para estudiantes varones","Esos mandatos dañan a otras personas y también a los propios hombres."],
+["⚙️","Engrane","La ingeniería es una disciplina masculinizada porque…","Predominan los hombres y ciertas normas culturales asociadas a ellos","Las mujeres carecen de aptitud para las matemáticas","Su reglamento solo permite inscribirse a hombres","La causa es histórica y cultural, no de capacidad."],
+["🤝","Mesa","Una masculinidad corresponsable implica…","Compartir cuidados y cuestionar activamente el machismo","Ayudar en casa solo cuando alguien lo pide","Guardar silencio ante chistes sexistas para evitar conflictos","Corresponsabilidad es asumir la tarea como propia, no «ayudar»."]]},
+{nombre:"Sala 3: Violencia por razones de género",color:"#8a3f55",q:[
+["🔎","Lupa","La violencia de género es estructural porque…","Se sostiene en relaciones desiguales de poder y normas sociales","Consiste en hechos aislados sin relación entre sí","Solo ocurre entre personas que no se conocen","Por eso prevenirla exige cambios personales, institucionales y comunitarios."],
+["⚖️","Balanza","Según la ley mexicana, ¿cuál lista contiene tipos de violencia contra las mujeres?","Psicológica, física, patrimonial, económica y sexual","Pública, privada, nacional e internacional","Leve, moderada, grave y extrema","El artículo 6 de la Ley General de Acceso de las Mujeres a una Vida Libre de Violencias enumera estos y otros."],
+["📱","Celular","Un compañero difunde sin permiso fotos íntimas de otra persona. Esto es…","Violencia digital, y no debe reenviarse","Una broma sin consecuencias si es en un grupo privado","Un asunto que deja de importar al borrar el mensaje","Guarda evidencia, no compartas el contenido y acude a las instancias de atención."],
+["🧭","Brújula","Una amiga te cuenta que sufre acoso en la facultad. ¿Qué haces?","Escuchar sin juzgar, creerle e informarle dónde pedir apoyo","Confrontar públicamente a la persona sin consultarla","Pedirle pruebas antes de tomar en serio lo que dice","Respeta sus decisiones. En la UNAM puede acudir a la Defensoría de los Derechos Universitarios."]]}];
+const REF=`<h2>Referencias</h2><ul>
+<li>UNAM. <i>Glosario para la igualdad de género en la UNAM</i>. <a target="_blank" href="https://www.uca.unam.mx/wp-content/uploads/files/Glosario_igualdad_genero_UNAM.pdf">Ver PDF</a></li>
+<li>Cámara de Diputados. <i>Ley General de Acceso de las Mujeres a una Vida Libre de Violencias</i>. <a target="_blank" href="https://www.diputados.gob.mx/LeyesBiblio/ref/lgamvlv.htm">Ver ley y reformas</a></li>
+<li>CInIG DGBSDI-UNAM. Glosarios de INMUJERES (2007) y CONAPRED (2016). <a target="_blank" href="https://cinig.dgb.unam.mx/index.php/bibliotecas-unam-con-perspectiva-de-genero/glosario">Ver glosarios</a></li>
+<li>CIGU-UNAM (2021). Herramientas para una docencia igualitaria, incluyente y libre de violencias. <a target="_blank" href="https://www.depfe.unam.mx/igualdad-genero/26/CIGU_2021_herramientas-docencia-igualdad-incluyente-libre-violencia.pdf">Ver PDF</a></li>
+<li>Rubin, G. (1975). The traffic in women.</li>
+<li>Heilman, B., Barker, G. y Harrison, A. (2017). <i>The Man Box</i>. Promundo.</li></ul><p>Juego creado con apoyo de IA (Claude, de Anthropic).</p>`;
+let s,hechas,digitos,t,reloj,activo=false,mudo=false,ac,px=40,meta=40;
+function tono(notas,tipo="triangle"){
+ if(mudo)return;
+ ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();
+ notas.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),a=ac.currentTime+i*.12;
+  o.type=tipo;o.frequency.value=f;g.gain.setValueAtTime(.15,a);g.gain.exponentialRampToValueAtTime(.001,a+.2);
+  o.connect(g).connect(ac.destination);o.start(a);o.stop(a+.2)});
+}
+function ventana(html,botones=[["Cerrar"]]){
+ $("box").innerHTML=html;
+ botones.forEach(([txt,fn,cls])=>{const b=document.createElement("button");b.textContent=txt;b.className=cls||"";
+  b.onclick=()=>{fn?fn(b):cerrar()};$("box").append(b)});
+ $("modal").style.display="flex";$("box").querySelector("input,button")?.focus();
+}
+function cerrar(){$("modal").style.display="none"}
+function inicio(){
+ activo=false;s=0;t=720;hechas=[];nueva();
+ ventana("<h2>Estás encerrado en la Facultad 🏛️</h2><p>Hay 3 salas. Toca cada objeto, responde y consigue los dígitos. Luego abre el candado de la puerta escribiéndolos en el orden de los objetos, de izquierda a derecha.</p><p>Tienes 12 minutos. Cada error resta 20 segundos.</p>",
+ [["Empezar",()=>{cerrar();activo=true;tono([440,660,880]);clearInterval(reloj);reloj=setInterval(()=>{t--;hud();if(t<=0)fin(false)},1000)}]]);
+}
+function nueva(){
+ hechas=[];px=meta=40;digitos=salas[s].q.map(()=>Math.floor(Math.random()*10));
+ $("msg").textContent="Explora los objetos de la sala.";pintaBotones();hud();
+}
+function hud(){
+ const v=Math.max(t,0);
+ $("sala").textContent=salas[s].nombre;
+ $("tiempo").textContent="⏱️ "+Math.floor(v/60)+":"+String(v%60).padStart(2,"0");
+ $("codigo").textContent="🔑 "+digitos.map((d,i)=>hechas[i]?d:"_").join(" ");
+}
+function pintaBotones(){
+ $("objetos").innerHTML="";
+ salas[s].q.forEach((q,i)=>{const b=document.createElement("button");b.textContent=q[0]+" "+q[1]+(hechas[i]?" ✅":"");b.disabled=!!hechas[i];b.onclick=()=>ir(i);$("objetos").append(b)});
+ const p=document.createElement("button");p.textContent="🚪 Puerta";p.onclick=candado;$("objetos").append(p);
+}
+const posX=i=>70+i*(500/(salas[s].q.length-1));
+function ir(i){
+ if(!activo||hechas[i])return;
+ meta=posX(i);tono([300]);
+ setTimeout(()=>pregunta(i),350);
+}
+function pregunta(i){
+ if(!activo)return;
+ const q=salas[s].q[i];
+ const ops=[q[3],q[4],q[5]].sort(()=>Math.random()-.5);
+ ventana(`<h2>${q[0]} ${q[2]}</h2><p id="fb" aria-live="polite"></p>`,[...ops.map(o=>[o,b=>{
+  if(o===q[3]){
+   hechas[i]=true;tono([523,659,784]);hud();pintaBotones();
+   ventana(`<h2>✅ Correcto. Dígito: ${digitos[i]}</h2><p>${q[6]}</p>`,[["Continuar"]]);
+  }else{b.disabled=true;t-=20;hud();tono([200,140],"sawtooth");$("fb").textContent="❌ No es esa. Pierdes 20 segundos; intenta otra."}
+ },"op"]),["Volver"]]);
+}
+function candado(){
+ if(!activo)return;
+ if(hechas.filter(Boolean).length<digitos.length){tono([150],"square");$("msg").textContent="🔒 Faltan dígitos. Revisa los demás objetos.";return}
+ ventana(`<h2>🔒 Candado</h2><p>Escribe el código de ${digitos.length} dígitos.</p><input id="in" inputmode="numeric" maxlength="${digitos.length}" aria-label="Código"><p id="fb"></p>`,
+ [["Abrir",()=>{
+  if($("in").value!==digitos.join("")){t-=20;hud();tono([200,140],"sawtooth");$("fb").textContent="❌ Código incorrecto.";return}
+  tono([392,523,659,1046]);
+  if(s===salas.length-1)return fin(true);
+  s++;nueva();cerrar();
+ }],["Volver"]]);
+}
+function fin(gano){
+ activo=false;clearInterval(reloj);tono(gano?[523,659,784,1046,784,1046]:[300,220,150]);
+ ventana((gano?`<h2>🎉 ¡Escapaste!</h2><p>Te sobraron ${t} segundos. La igualdad en la ingeniería se construye entre todas las personas.</p>`:"<h2>⌛ Se acabó el tiempo</h2><p>Repasa los temas e inténtalo otra vez.</p>")+REF,[["Jugar de nuevo",inicio]]);
+}
+const c=$("c"),x=c.getContext("2d");
+function dibuja(){
+ x.fillStyle=salas[s].color;x.fillRect(0,0,720,270);
+ x.fillStyle="#3b2f2a";x.fillRect(0,270,720,90);
+ x.strokeStyle="#ffffff18";for(let i=0;i<720;i+=40){x.beginPath();x.moveTo(i,0);x.lineTo(i,270);x.stroke()}
+ x.fillStyle="#6b4423";x.fillRect(620,80,80,190);
+ x.textAlign="center";x.font="34px sans-serif";x.fillStyle="#fff";
+ x.fillText(hechas.filter(Boolean).length===digitos.length?"🔓":"🔒",660,185);
+ salas[s].q.forEach((q,i)=>{const X=posX(i),Y=i%2?190:130;
+  x.font="54px sans-serif";x.fillText(q[0],X,Y);
+  x.font="bold 22px sans-serif";x.fillText(hechas[i]?digitos[i]:"?",X,Y+34)});
+ px+=(meta-px)*.08;x.font="60px sans-serif";x.fillText("🧑‍🎓",px,325);
+ requestAnimationFrame(dibuja);
+}
+c.onclick=e=>{
+ const r=c.getBoundingClientRect(),X=(e.clientX-r.left)*720/r.width;
+ if(X>610)return candado();
+ salas[s].q.forEach((q,i)=>{if(Math.abs(X-posX(i))<55)ir(i)});
+};
+$("sonido").onclick=e=>{mudo=!mudo;e.target.textContent=mudo?"🔇 Sin sonido":"🔊 Sonido"};
+$("refs").onclick=()=>activo&&ventana(REF);
+inicio();dibuja();
+</script>
+</body>
+</html>
